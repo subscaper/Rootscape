@@ -379,3 +379,49 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 1px; b
 .wz-card small { color: var(--muted); font-size: 12px; }
 .toggle.disabled { opacity: 0.55; cursor: not-allowed; }
 @media (max-width: 900px) { .wz-stats, .wz-cards { grid-template-columns: 1fr 1fr; } .wz-steps li { font-size: 0; gap: 0; justify-content: center; } }
+
+/* ---------- date picker ---------- */
+.date-field { position: relative; display: flex; }
+.date-field input { flex: 1; min-width: 0; padding-right: 42px !important; }
+.date-field input.invalid { border-color: rgba(255, 211, 107, 0.7) !important; }
+.date-btn { position: absolute; right: 4px; top: 50%; translate: 0 -50%; width: 32px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: rgba(124, 140, 255, 0.14); color: var(--accent-2); cursor: pointer; transition: background 0.15s; }
+.date-btn:hover { background: rgba(124, 140, 255, 0.3); }
+.date-btn .ico { width: 17px; height: 17px; }
+.date-hint { min-height: 15px; margin-top: -1px; font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.date-hint.warn { color: var(--warn); }
+
+.datepop { position: fixed; z-index: 75; width: 318px; padding: 12px; background: var(--glass-strong); animation: pop 0.16s ease; user-select: none; }
+.datepop button { font: inherit; cursor: pointer; }
+.dp-note { margin-bottom: 10px; padding: 7px 9px; border-radius: 8px; background: rgba(255, 211, 107, 0.1); color: #ffe3a3; font-size: 11.5px; }
+.dp-quals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-bottom: 10px; }
+.dp-quals button, .dp-precision button { height: 28px; border-radius: 7px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--muted); font-size: 12px; font-weight: 600; }
+.dp-quals button:hover, .dp-precision button:hover { color: var(--text); background: rgba(255, 255, 255, 0.09); }
+.dp-quals button.active, .dp-precision button.active { color: #fff; border-color: transparent; background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.dp-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.dp-sides button { padding: 6px 9px; text-align: left; border-radius: 9px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: var(--text); font-size: 12.5px; font-weight: 600; }
+.dp-sides button small { display: block; font-size: 10.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+.dp-sides button.active { border-color: rgba(124, 140, 255, 0.7); background: rgba(124, 140, 255, 0.16); }
+.dp-year { display: flex; gap: 4px; margin-bottom: 8px; }
+.dp-year button { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.04); color: var(--text); font-size: 15px; }
+.dp-year button:hover { background: rgba(255, 255, 255, 0.1); }
+.dp-year input { flex: 1; min-width: 0; height: 32px; text-align: center; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(0, 0, 0, 0.25); color: var(--text); font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; outline: none; -moz-appearance: textfield; }
+.dp-year input::-webkit-inner-spin-button { display: none; }
+.dp-year input:focus { border-color: var(--accent); }
+.dp-months { display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; margin-bottom: 8px; }
+.dp-months button { height: 27px; border-radius: 7px; border: 1px solid transparent; background: rgba(255, 255, 255, 0.04); color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.dp-months button:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.dp-months button.cur { border-color: var(--line-strong); color: var(--text); }
+.dp-months button.sel { background: rgba(124, 140, 255, 0.85); color: #fff; }
+.dp-cal { padding: 8px; border-radius: 10px; background: rgba(0, 0, 0, 0.18); border: 1px solid var(--line); }
+.dp-cal-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; font-size: 12.5px; }
+.dp-cal-head .muted { font-size: 11px; }
+.dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
+.dp-grid i { font-style: normal; font-size: 10.5px; color: var(--muted); padding: 2px 0 4px; }
+.dp-day { height: 28px; border-radius: 7px; border: 0; background: none; color: var(--text); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.dp-day:hover { background: rgba(255, 255, 255, 0.1); }
+.dp-day.sel { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; font-weight: 700; box-shadow: 0 3px 10px rgba(100, 140, 255, 0.4); }
+.dp-precision { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 8px; }
+.dp-foot { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dp-preview { flex: 1; min-width: 0; font-size: 11.5px; line-height: 1.3; }
+.dp-preview code { display: block; color: var(--warn); font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dp-preview span { color: var(--muted); }

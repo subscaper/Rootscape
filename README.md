@@ -96,6 +96,12 @@ The pad in the bottom-right corner has buttons for rotate, tilt and zoom. Hold a
 - Drag a person to move them. Shift-drag moves them along with all their descendants.
 - Drop a person onto someone else to open the connect menu. It only offers links that make sense; for example, it won't let you make someone their own ancestor.
 - Use the details panel to add a parent, partner, child or sibling, edit details, remove relationships, or delete the person.
+- Date fields in the person editor have a **date picker** (the calendar button). It handles the dates genealogy needs:
+  - qualifiers: exact, about, before, after, estimated, and *between* ranges
+  - partial dates: year only, or month and year
+  - a calendar for picking the day
+
+  It writes standard GEDCOM date phrases such as `ABT 3 JUN 1908` or `BET 1840 AND 1845`. You can still type dates; a hint under each field shows how the date was read, or warns if it wasn't recognised.
 - Custom positions are saved per layout. For trees stored on the server they go in `data/.layouts/<file>.json`; otherwise they stay in your browser.
 
 ---

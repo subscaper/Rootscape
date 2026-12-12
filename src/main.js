@@ -8,6 +8,7 @@ import { icon, hydrateIcons } from './icons.js';
 import * as E from './edit.js';
 import * as api from './api.js';
 import { openWizard } from './wizard.js';
+import { attachDatePicker, closeDatePicker } from './datepicker.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -547,14 +548,21 @@ function openEditor(i, { isNew = false } = {}) {
   f.deathPlace.value = p.death?.place || '';
   f.occupation.value = p.occupation || '';
   f.deceased.checked = !!p.death;
+  for (const el of [f.birthDate, f.deathDate]) el.dispatchEvent(new Event('input'));
   f.dataset.idx = i;
   f.dataset.isNew = isNew ? '1' : '';
   $('#editModal').hidden = false;
   setTimeout(() => (isNew ? f.given.select() : f.given.focus()), 30);
 }
 
+attachDatePicker($('#editForm').birthDate);
+attachDatePicker($('#editForm').deathDate);
+// tick "Deceased" automatically once a death date is entered
+$('#editForm').deathDate.addEventListener('input', (e) => { if (e.target.value.trim()) $('#editForm').deceased.checked = true; });
+
 $('#editForm').addEventListener('submit', (e) => {
   e.preventDefault();
+  closeDatePicker();
   const f = e.target;
   const i = +f.dataset.idx;
   const v = Object.fromEntries(['given', 'surname', 'sex', 'birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'occupation'].map((k) => [k, f[k].value]));
@@ -1035,7 +1043,7 @@ $('#redoBtn').addEventListener('click', redo);
 $('#addPersonBtn').addEventListener('click', addStandalone);
 $('#helpBtn').addEventListener('click', () => { $('#helpModal').hidden = false; });
 $$('.modal-backdrop').forEach((bd) => bd.addEventListener('click', (e) => {
-  if (e.target === bd || e.target.closest('[data-close]')) bd.hidden = true;
+  if (e.target === bd || e.target.closest('[data-close]')) { closeDatePicker(); bd.hidden = true; }
 }));
 
 // search
@@ -1099,6 +1107,7 @@ window.addEventListener('keydown', (e) => {
   if (mod) return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
+    closeDatePicker();
     $$('.modal-backdrop').forEach((m) => { m.hidden = true; });
     if (S.highlight) setHighlight(null); else closeDetails();
     return;
