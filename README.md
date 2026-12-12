@@ -10,7 +10,7 @@ Explore a GEDCOM or Gramps family tree in 3D. You can pan, zoom, tilt and rotate
 - **Alive in year:** fades out everyone not alive in a chosen year. Press play to step through time.
 - **Search and lineage:** find anyone, fly to them and highlight their ancestors, descendants or full lineage.
 - **Editing:** drag people to move them. Drop one person onto another to link them as parent, child, partner or sibling. You can also add, edit and delete people, with undo and redo. Saves go back to the GEDCOM file.
-- **Import wizard:** upload or paste a **GEDCOM** (`.ged`) or **Gramps** (`.gramps`, `.gpkg`, Gramps XML) file. The wizard checks it (counts, gender split, missing dates, broken references) and then opens it.
+- **Import wizard:** upload, paste, or drag onto the window a **GEDCOM** (`.ged`) or **Gramps** (`.gramps`, `.gpkg`, Gramps XML) file. The wizard checks it (counts, gender split, missing dates, broken references) and then opens it.
 - **Estimated dates:** missing dates are estimated from relatives and drawn as faint bars.
 
 ## Quick start (Docker)
@@ -20,7 +20,7 @@ docker compose up -d --build
 open http://localhost:8484
 ```
 
-Put `.ged` files in `./data` (it is mounted at `/data`) or import them through the wizard. On first run with an empty `data/`, the app shows a welcome screen. From there you can import a file, open the bundled sample or start a new tree.
+Put `.ged` files in `./data` (it is mounted at `/data`) or import them through the wizard. Gramps files (`.gramps`, `.gpkg`) must go through the wizard or `POST /api/import`; the server only lists `.ged` files, so a Gramps file copied into `data/` won't appear. On first run with an empty `data/`, the app shows a welcome screen. From there you can import a file, open the bundled sample or start a new tree.
 
 | Variable      | Default | Purpose |
 |---------------|---------|---------|
@@ -48,7 +48,7 @@ npm run dev        # Vite dev server on :5173, proxies /api to :8080
 npm run sample     # regenerate public/samples/ashworth.ged (fictional family)
 ```
 
-The server has no runtime dependencies; it needs Node 20 or newer. It uses the same parser and editing code as the browser (`src/gedcom.js`, `src/edit.js`, `src/layout.js`).
+The server has no runtime dependencies; it needs Node 20 or newer. It uses the same parsing, import and editing code as the browser (`src/gedcom.js`, `src/gramps.js`, `src/importers.js`, `src/edit.js`, `src/layout.js`).
 
 ## Importing from Gramps
 
@@ -144,6 +144,9 @@ Person ids are the GEDCOM xrefs without the `@` signs, e.g. `I12`. The API also 
 ```bash
 # upload a GEDCOM
 curl -X PUT --data-binary @family.ged -H 'content-type: text/plain' http://localhost:8484/api/files/family.ged
+
+# upload a Gramps export; it is converted and stored as GEDCOM under the name in the URL
+curl -X PUT --data-binary @family.gpkg http://localhost:8484/api/files/family.ged
 ```
 
 ### Reading a tree
