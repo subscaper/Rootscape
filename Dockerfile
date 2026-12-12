@@ -14,7 +14,7 @@ ENV NODE_ENV=production PORT=8080 DATA_DIR=/data STATIC_DIR=/app/dist
 WORKDIR /app
 COPY --from=build /app/dist ./dist
 COPY server ./server
-COPY src/gedcom.js src/layout.js src/edit.js ./src/
+COPY src/gedcom.js src/layout.js src/edit.js src/gramps.js src/importers.js ./src/
 COPY package.json ./
 RUN mkdir -p /data && chown -R node:node /data
 USER node

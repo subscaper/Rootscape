@@ -226,6 +226,11 @@ export class Viewer {
     this.links.frustumCulled = false;
     this.scene.add(this.links);
 
+    // dense trees: dimmer additive links and softer bloom so they don't wash out to white
+    const density = Math.min(1, Math.sqrt(400 / Math.max(400, n)));
+    this.links.material.opacity = 0.2 + 0.55 * density;
+    this.bloom.strength = 0.35 + 0.4 * density;
+
     this.cur = null;
     this.selected = this.hovered = this.dropTarget = -1;
     this.labelText = new Array(n).fill('');
@@ -609,10 +614,16 @@ export class Viewer {
       v.copy(p).project(this.camera);
       return { x: ((v.x + 1) / 2) * W, y: ((1 - v.y) / 2) * H, z: v.z };
     };
-    // axis labels every frame (few)
+    // axis labels every frame (few); drop ones that would overlap a label already shown
+    const shown = [];
     for (const a of this.axisLabels) {
       const s = toScreen(a.p);
-      const ok = s.z < 1 && s.x > -80 && s.x < W + 80 && s.y > -40 && s.y < H + 40;
+      let ok = s.z < 1 && s.x > -80 && s.x < W + 80 && s.y > -40 && s.y < H + 40;
+      if (ok) {
+        const r = { x0: s.x - 44, x1: s.x + 44, y0: s.y - 15, y1: s.y + 15 };
+        ok = !shown.some((o) => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0);
+        if (ok) shown.push(r);
+      }
       a.el.style.display = ok ? '' : 'none';
       if (ok) a.el.style.transform = `translate(${s.x}px, ${s.y}px)`;
     }

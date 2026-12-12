@@ -10,6 +10,18 @@ import { parseGedcom, decodeGedcom, lifespanText } from '../src/gedcom.js';
 import { computeGenerations } from '../src/layout.js';
 import { estimateDates } from '../src/gedcom.js';
 import * as E from '../src/edit.js';
+import { loadFamilyFile, gedName } from '../src/importers.js';
+import zlib from 'node:zlib';
+
+const gunzip = (u8) => new Uint8Array(zlib.gunzipSync(u8));
+/** Accept GEDCOM, Gramps XML (.gramps) or Gramps package (.gpkg) bytes; always yields GEDCOM. */
+async function toStoredGedcom(buf) {
+  try {
+    return await loadFamilyFile(buf, { gunzip });
+  } catch (e) {
+    throw new HttpError(422, e.message);
+  }
+}
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const PORT = +(process.env.PORT || 8080);
@@ -245,14 +257,31 @@ route('PUT', '/api/files/:name', async (req, res, { name }) => {
     const ifMatch = req.headers['if-match'];
     if (ifMatch && existing && ifMatch !== etagOf(existing)) throw new HttpError(412, 'File has changed on the server (ETag mismatch)');
     if (ifMatch && !existing) throw new HttpError(412, 'File does not exist');
-    const text = decodeGedcom(buf);
-    const model = parseGedcom(text);
-    if (!model.people.length && !/^\s*0\s+HEAD/m.test(text)) throw new HttpError(422, 'Body does not look like a GEDCOM file');
+    const { model, gedcom: text, format } = await toStoredGedcom(buf);
+    if (!model.people.length && !/^\s*0\s+HEAD/m.test(text)) throw new HttpError(422, 'Body does not look like a GEDCOM or Gramps file');
     const out = Buffer.from(text, 'utf8');
     if (existing) await fs.writeFile(`${filePath(name)}.bak`, existing);
     await writeAtomic(filePath(name), out);
     const etag = etagOf(out);
-    send(res, existing ? 200 : 201, { name, etag, people: model.people.length, families: model.families.length }, { etag });
+    send(res, existing ? 200 : 201, { name, etag, format, people: model.people.length, families: model.families.length }, { etag });
+    return undefined;
+  });
+});
+
+route('POST', '/api/import', async (req, res, params, url) => {
+  const q = query(url);
+  const src = q.filename || req.headers['x-filename'] || 'imported.ged';
+  const name = safeName(q.name || gedName(String(src).split(/[\\/]/).pop()).replace(/[^\w.\- ()]+/g, '_'));
+  const overwrite = q.overwrite === 'true';
+  return withLock(name, async () => {
+    const exists = await fs.stat(filePath(name)).then(() => true, () => false);
+    if (exists && !overwrite) throw new HttpError(409, `${name} already exists — pass overwrite=true or choose another name`);
+    const { model, gedcom, format } = await toStoredGedcom(await readBody(req));
+    if (!model.people.length) throw new HttpError(422, 'No people found in that file');
+    const out = Buffer.from(gedcom, 'utf8');
+    await writeAtomic(filePath(name), out);
+    const etag = etagOf(out);
+    send(res, 201, { name, etag, format, people: model.people.length, families: model.families.length, header: model.headerInfo, brokenReferences: model.brokenRefs }, { etag, location: `/api/files/${encodeURIComponent(name)}` });
     return undefined;
   });
 });

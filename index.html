@@ -32,12 +32,11 @@
           <button class="menu-item" data-sample="samples/ashworth.ged"><span data-icon="sparkle"></span>Ashworth family (sample)</button>
         </div>
         <div class="menu-sep"></div>
-        <button class="menu-item" id="openLocal"><span data-icon="upload"></span>Open GEDCOM from computer…</button>
+        <button class="menu-item" id="openLocal"><span data-icon="upload"></span>Import GEDCOM or Gramps file…</button>
         <button class="menu-item" id="newTree"><span data-icon="plus"></span>Start a new tree</button>
         <button class="menu-item" id="downloadGed"><span data-icon="download"></span>Download as .ged</button>
       </div>
-      <input type="file" id="fileInput" accept=".ged,.gedcom,text/plain" hidden />
-      <button class="icon-btn" id="saveBtn" title="Save to server (Ctrl+S)" disabled><span data-icon="save"></span></button>
+            <button class="icon-btn" id="saveBtn" title="Save to server (Ctrl+S)" disabled><span data-icon="save"></span></button>
     </div>
 
     <div class="mode-area">
@@ -216,7 +215,7 @@
   </div>
 
   <div class="drop-overlay" id="dropOverlay" hidden>
-    <div class="drop-card"><span data-icon="upload"></span><h2>Drop your GEDCOM file</h2><p>.ged files from any genealogy program</p></div>
+    <div class="drop-card"><span data-icon="upload"></span><h2>Drop your family tree</h2><p>GEDCOM (.ged) or Gramps (.gramps, .gpkg)</p></div>
   </div>
 
   <div class="loading" id="loading"><div class="spinner"></div><span id="loadingText">Loading…</span></div>

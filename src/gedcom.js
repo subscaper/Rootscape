@@ -20,20 +20,24 @@ export function decodeGedcom(buffer) {
 /** Parse a GEDCOM date phrase into a fractional year. */
 export function parseDate(raw) {
   if (!raw) return null;
-  const s = raw.toUpperCase().replace(/@#D[A-Z ]+@/g, ' ').trim();
+  const upper = raw.toUpperCase();
+  const cal = (/@#D([A-Z ]+)@/.exec(upper) || [])[1]?.trim() || '';
+  // non-Gregorian calendars: shift years approximately (Julian ≈ Gregorian for our purposes)
+  const shift = cal === 'HEBREW' ? -3760 : cal === 'FRENCH R' ? 1792 : 0;
+  const s = upper.replace(/@#D[A-Z ]+@/g, ' ').trim();
   const re = /(?:\b(\d{1,2})\s+)?(?:\b(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)[A-Z]*\.?\s+)?\b(\d{3,4})(?:\/\d{1,4})?\b/g;
   const vals = [];
   let m;
   while ((m = re.exec(s))) {
-    const y = +m[3];
-    const mo = m[2] ? MONTHS[m[2]] : 0;
+    const y = +m[3] + shift;
+    const mo = shift ? 0 : m[2] ? MONTHS[m[2]] : 0;
     const d = m[1] ? +m[1] : 0;
     vals.push(y + (mo ? (mo - 1) / 12 + (d ? (d - 1) / 365 : 0.04) : 0.5));
   }
   if (!vals.length) return null;
   const range = vals.length > 1 && /\b(BET|FROM)\b/.test(s);
   const year = range ? (vals[0] + vals[1]) / 2 : vals[0];
-  const approx = range || /\b(ABT|ABOUT|EST|CAL|BEF|BEFORE|AFT|AFTER|INT|CIRCA)\b/.test(s);
+  const approx = range || !!shift || /\b(ABT|ABOUT|EST|CAL|BEF|BEFORE|AFT|AFTER|INT|CIRCA)\b/.test(s);
   return { year, approx, text: prettyDate(s) };
 }
 

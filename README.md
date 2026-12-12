@@ -1,6 +1,6 @@
 # Rootscape — 3D Family Tree
 
-Explore a GEDCOM family tree in 3D. You can pan, zoom, tilt and rotate it, switch between generation, year and timeline layouts, and edit it with drag and drop. A REST API lets other tools read and change the same tree.
+Explore a GEDCOM or Gramps family tree in 3D. You can pan, zoom, tilt and rotate it, switch between generation, year and timeline layouts, and edit it with drag and drop. A REST API lets other tools read and change the same tree.
 
 - **Colours:** males blue, females pink, unknown gender grey.
 - **Generations layout:** each row is one generation. Children sit under their parents and partners sit side by side.
@@ -10,7 +10,7 @@ Explore a GEDCOM family tree in 3D. You can pan, zoom, tilt and rotate it, switc
 - **Alive in year:** fades out everyone not alive in a chosen year. Press play to step through time.
 - **Search and lineage:** find anyone, fly to them and highlight their ancestors, descendants or full lineage.
 - **Editing:** drag people to move them. Drop one person onto another to link them as parent, child, partner or sibling. You can also add, edit and delete people, with undo and redo. Saves go back to the GEDCOM file.
-- **Import wizard:** upload or paste a GEDCOM. The wizard checks it (counts, gender split, missing dates, broken references) and then opens it.
+- **Import wizard:** upload or paste a **GEDCOM** (`.ged`) or **Gramps** (`.gramps`, `.gpkg`, Gramps XML) file. The wizard checks it (counts, gender split, missing dates, broken references) and then opens it.
 - **Estimated dates:** missing dates are estimated from relatives and drawn as faint bars.
 
 ## Quick start (Docker)
@@ -49,6 +49,33 @@ npm run sample     # regenerate public/samples/ashworth.ged (fictional family)
 ```
 
 The server has no runtime dependencies; it needs Node 20 or newer. It uses the same parser and editing code as the browser (`src/gedcom.js`, `src/edit.js`, `src/layout.js`).
+
+## Importing from Gramps
+
+Rootscape reads every file Gramps can export:
+
+| File | What it is |
+|---|---|
+| `.gramps` | Gramps XML, gzipped. This is the default **Family Trees → Export → Gramps XML**. |
+| `.gpkg` | Gramps XML package: a tar.gz holding `data.gramps` plus media. Media files are ignored. |
+| `.xml` | Uncompressed Gramps XML |
+
+The importer brings in:
+- **People:** names (primary surname; given name and suffix), gender, birth, death and occupation. Baptism, christening, burial and cremation dates stand in when birth or death dates are missing.
+- **Families:** parents, children in their recorded order, and marriages.
+- **Places:** full place names built from the place hierarchy, e.g. `Leeds, Yorkshire, England`.
+- **Dates:**
+  - Exact, about, before, after, estimated and calculated dates, plus ranges ("between") and spans ("from … to").
+  - Julian dates keep GEDCOM's own Julian marker.
+  - Islamic, Hebrew, Persian and French Republican dates become approximate Gregorian years.
+
+**Gramps imports are converted to GEDCOM 5.5.1 and stored as `<name>.ged`.** Editing, saving and the API then work the same as for any other tree. Sources, notes, media, events other than the ones listed above, and private flags are not carried over. Keep your Gramps database as the master copy if you rely on those.
+
+From the API:
+
+```bash
+curl -X POST "http://localhost:8484/api/import?filename=family.gramps" --data-binary @family.gramps
+```
 
 ## Controls
 
@@ -91,7 +118,7 @@ Person ids are the GEDCOM xrefs without the `@` signs, e.g. `I12`. The API also 
 | 409 | Impossible relationship |
 | 412 | ETag mismatch |
 | 413 | Body too large (over 200 MB) |
-| 422 | Body is not a GEDCOM file |
+| 422 | Body is not a GEDCOM or Gramps file |
 
 **Concurrency:** every response that reads or writes a file includes an `ETag`. Send it back in `If-Match` on writes. If the file changed in the meantime, the write fails with `412` instead of overwriting someone else's edits. Writes to the same file are also queued one after another on the server.
 
@@ -108,7 +135,8 @@ Person ids are the GEDCOM xrefs without the `@` signs, e.g. `I12`. The API also 
 |---|---|---|
 | GET | `/api/files` | List GEDCOM files: `{ files: [{ name, size, modified, people, families }] }` |
 | GET | `/api/files/:name` | Raw GEDCOM text, with an `ETag` header |
-| PUT | `/api/files/:name` | Create or replace a file. The body is the raw GEDCOM text (UTF-8, UTF-16 or ANSI). Returns `201` if the file is new, `200` if it was replaced. The previous version is kept as `:name.bak`. |
+| PUT | `/api/files/:name` | Create or replace a file. The body can be GEDCOM text (UTF-8, UTF-16 or ANSI) or a Gramps file (`.gramps`, `.gpkg` or XML); Gramps input is converted to GEDCOM. Returns `201` if the file is new, `200` if it was replaced, with `format` set to `gedcom`, `gramps` or `gpkg`. The previous version is kept as `:name.bak`. |
+| POST | `/api/import?filename=x.gpkg` | Import a GEDCOM or Gramps file from the raw request body. It is stored as `x.ged`. Add `&name=other.ged` to pick the stored name, and `&overwrite=true` to replace an existing file (otherwise you get `409`). Returns `201` with counts, header info and the number of broken references. |
 | DELETE | `/api/files/:name` | Delete a file and its saved layout. Returns `204`. |
 | GET | `/api/files/:name/layout` | Custom node positions saved by the UI: `{ generations: { "@I1@": [du, dv] }, years: {…}, timeline: {…} }` |
 | PUT | `/api/files/:name/layout` | Replace those positions |
@@ -223,6 +251,8 @@ curl "$T/alive?year=1850" | jq '.total'
 ```
 server/server.js   zero-dependency Node HTTP server: static UI + REST API
 src/gedcom.js      GEDCOM parser, date parsing, date estimation
+src/gramps.js      Gramps XML importer (+ tiny XML parser, tar reader)
+src/importers.js   format detection: GEDCOM / .gramps / .gpkg → model + GEDCOM text
 src/layout.js      generation assignment, tree ordering, per-layout coordinates
 src/edit.js        editing operations, undo history, GEDCOM writer
 src/wrap.js        flat / arc / cylinder projection

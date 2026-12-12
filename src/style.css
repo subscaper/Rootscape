@@ -352,6 +352,8 @@ kbd { display: inline-block; min-width: 22px; padding: 1px 6px; margin: 0 1px; b
 .wz-file .ico { width: 28px; height: 28px; color: var(--accent-2); }
 .wz-file b { display: block; }
 .wz-file small { color: var(--muted); }
+.wz-file > div { flex: 1; min-width: 0; }
+.wz-drop code { padding: 1px 5px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); font-size: 11.5px; color: var(--text); }
 .wz-stats { grid-template-columns: repeat(4, 1fr); }
 .wz-sexbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin-top: 14px; background: rgba(255, 255, 255, 0.06); }
 .wz-sexbar i { display: block; height: 100%; }

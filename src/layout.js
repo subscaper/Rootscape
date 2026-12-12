@@ -10,33 +10,82 @@ export const CFG = {
   N_SEG: 12,     // segments per link curve
 };
 
-/** Longest-path style generation numbers: children below parents, spouses level. */
+/**
+ * Generation numbers: children one below parents, partners level with each other.
+ * Robust to bad data (e.g. someone partnered with their own ancestor): partners are
+ * merged into units; units that would form a cycle are split back into individuals.
+ */
 export function computeGenerations({ people, families }) {
   const n = people.length;
   const g = new Int32Array(n);
-  const hasParents = people.map((p) => p.famc.some((fi) => families[fi].husb >= 0 || families[fi].wife >= 0));
-  for (let iter = 0; iter < 400; iter++) {
-    let changed = false;
+  if (!n) return g;
+  const uf = new Int32Array(n);
+  const find = (x) => { while (uf[x] !== x) { uf[x] = uf[uf[x]]; x = uf[x]; } return x; };
+  const noMerge = new Uint8Array(n);
+  let adj, order, rep;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    for (let i = 0; i < n; i++) uf[i] = i;
+    for (const f of families) {
+      if (f.husb >= 0 && f.wife >= 0 && !noMerge[f.husb] && !noMerge[f.wife]) {
+        const a = find(f.husb), b = find(f.wife);
+        if (a !== b) uf[a] = b;
+      }
+    }
+    rep = new Int32Array(n);
+    for (let i = 0; i < n; i++) rep[i] = find(i);
+    adj = Array.from({ length: n }, () => []);
+    const bad = new Set();
     for (const f of families) {
       const pars = [f.husb, f.wife].filter((x) => x >= 0);
-      if (!pars.length) continue;
-      let mg = -1e9;
-      for (const p of pars) mg = Math.max(mg, g[p]);
-      for (const p of pars) if (g[p] < mg) { g[p] = mg; changed = true; }
-      for (const c of f.children) if (g[c] < mg + 1) { g[c] = mg + 1; changed = true; }
+      for (const c of f.children) for (const p of pars) {
+        if (rep[p] === rep[c]) bad.add(rep[p]); // a unit containing parent and child
+        else adj[rep[p]].push(rep[c]);
+      }
     }
-    // Pull parentless people down so they sit right above their children.
-    for (let i = 0; i < n; i++) {
-      if (hasParents[i]) continue;
-      let mc = Infinity;
-      for (const fi of people[i].fams) for (const c of families[fi].children) mc = Math.min(mc, g[c]);
-      if (mc < Infinity && g[i] < mc - 1) { g[i] = mc - 1; changed = true; }
+    // Kahn topological sort over unit representatives; leftovers are in cycles
+    const indeg = new Int32Array(n);
+    for (let u = 0; u < n; u++) if (rep[u] === u) for (const v of adj[u]) indeg[v]++;
+    const q = [];
+    for (let u = 0; u < n; u++) if (rep[u] === u && !indeg[u]) q.push(u);
+    order = [];
+    while (q.length) {
+      const u = q.pop();
+      order.push(u);
+      for (const v of adj[u]) if (--indeg[v] === 0) q.push(v);
     }
-    if (!changed) break;
+    for (let u = 0; u < n; u++) if (rep[u] === u && indeg[u] > 0) bad.add(u);
+    const merged = [...bad].some((u) => { for (let i = 0; i < n; i++) if (rep[i] === u && i !== u) return true; return false; });
+    if (!bad.size || !merged) {
+      // only true descent cycles left (own-ancestor data): break them arbitrarily
+      if (bad.size) for (let u = 0; u < n; u++) if (rep[u] === u && indeg[u] > 0) order.push(u);
+      break;
+    }
+    // split every unit involved in a cycle back into individuals and retry
+    for (let i = 0; i < n; i++) if (bad.has(rep[i])) noMerge[i] = 1;
+  }
+
+  // longest path along the topological order
+  const ug = new Int32Array(n);
+  const pos = new Int32Array(n).fill(-1);
+  order.forEach((u, k) => { pos[u] = k; });
+  const hasParent = new Uint8Array(n);
+  for (const u of order) for (const v of adj[u]) {
+    if (pos[v] <= pos[u]) continue; // ignore edges closing a cycle
+    hasParent[v] = 1;
+    if (ug[v] < ug[u] + 1) ug[v] = ug[u] + 1;
+  }
+  // pull parentless units down to sit just above their highest child
+  for (let k = order.length - 1; k >= 0; k--) {
+    const u = order[k];
+    if (hasParent[u] || !adj[u].length) continue;
+    let mc = Infinity;
+    for (const v of adj[u]) if (pos[v] > pos[u]) mc = Math.min(mc, ug[v]);
+    if (mc < Infinity && ug[u] < mc - 1) ug[u] = mc - 1;
   }
   let min = Infinity;
-  for (let i = 0; i < n; i++) min = Math.min(min, g[i]);
-  if (n) for (let i = 0; i < n; i++) g[i] -= min;
+  for (let i = 0; i < n; i++) { g[i] = ug[rep[i]]; min = Math.min(min, g[i]); }
+  for (let i = 0; i < n; i++) g[i] -= min;
   return g;
 }
 
@@ -226,9 +275,13 @@ export function buildLayout(model) {
     const ys = people.filter((p) => gen[p.idx] === g).map((p) => p.by).sort((a, b) => a - b);
     genYears.push(ys.length ? ys[Math.floor(ys.length / 2)] : null);
   }
+  // wide trees: grow generation spacing so the chart isn't a thin strip (aim for ≤ 3:1)
+  const width = tree.maxX - tree.minX;
+  const genH = Math.min(600, Math.max(CFG.GEN_H, width / 3 / Math.max(1, tree.maxG)));
+  const yearH = CFG.YEAR_H * (genH / CFG.GEN_H);
   // timeline: stretch the time axis so the chart is ~1.7x wider than tall
   const tlx = Math.min(10, Math.max(CFG.TL_X, (people.length * CFG.LANE_H * 1.7) / Math.max(50, y1 - y0)));
-  return { gen, ...tree, y0, y1, laneFamily, laneBirth, genYears, tlx };
+  return { gen, ...tree, y0, y1, laneFamily, laneBirth, genYears, tlx, genH, yearH };
 }
 
 /**
@@ -237,7 +290,8 @@ export function buildLayout(model) {
  */
 export function modeCoords(model, L, mode, laneSort, offsets) {
   const { people, families } = model;
-  const { GEN_H, YEAR_H, LANE_H, N_SEG } = CFG;
+  const { LANE_H, N_SEG } = CFG;
+  const GEN_H = L.genH, YEAR_H = L.yearH;
   const TL_X = L.tlx;
   const n = people.length;
   const start = new Float32Array(n * 2);
@@ -384,7 +438,8 @@ function boundsOf(start, end, n) {
 
 /** Map a year to the 2D coordinate of the "alive in year" cursor line. */
 export function yearCursor(L, mode, year, bounds) {
-  const { YEAR_H, LANE_H, SP } = CFG;
+  const { LANE_H, SP } = CFG;
+  const YEAR_H = L.yearH;
   const TL_X = L.tlx;
   if (mode === 'years') {
     const v = -(year - L.y0) * YEAR_H;

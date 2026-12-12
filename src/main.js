@@ -1158,7 +1158,7 @@ function showEmptyState() {
     <h2>Welcome to Rootscape</h2>
     <p>Explore your family history in three dimensions.</p>
     <div class="row">
-      <button class="btn primary" data-e="wizard">${icon('upload')}Import GEDCOM</button>
+      <button class="btn primary" data-e="wizard">${icon('upload')}Import GEDCOM / Gramps</button>
       <button class="btn" data-e="sample">${icon('sparkle')}Try the sample</button>
       <button class="btn ghost" data-e="new">${icon('plus')}New tree</button>
     </div></div>`;

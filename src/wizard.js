@@ -1,5 +1,5 @@
 // Three-step GEDCOM import wizard: source → review → options.
-import { parseGedcom, decodeGedcom } from './gedcom.js';
+import { loadFamilyFile, gedName, ACCEPT } from './importers.js';
 import { computeGenerations } from './layout.js';
 import { icon, hydrateIcons } from './icons.js';
 
@@ -38,7 +38,7 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
     const bd = document.createElement('div');
     bd.className = 'modal-backdrop';
     bd.innerHTML = `<div class="modal glass wizard">
-      <div class="modal-head"><h2>${icon('upload')} Import a GEDCOM</h2><button class="icon-btn" data-x>${icon('x')}</button></div>
+      <div class="modal-head"><h2>${icon('upload')} Import a family tree</h2><button class="icon-btn" data-x>${icon('x')}</button></div>
       <ol class="wz-steps">${STEPS.map((s, k) => `<li data-k="${k}"><span>${k + 1}</span>${s}</li>`).join('')}</ol>
       <div class="wz-body"></div>
       <div class="modal-foot"><button class="btn ghost" data-back>Back</button><span style="flex:1"></span><button class="btn primary" data-next>Next</button></div>
@@ -52,17 +52,18 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
     window.addEventListener('keydown', onKey, true);
     bd.addEventListener('click', (e) => { if (e.target === bd || e.target.closest('[data-x]')) close(null); });
 
-    const ingest = (text, name) => {
+    const ingest = async (bytes, name) => {
       try {
-        st.model = parseGedcom(text);
+        const res = await loadFamilyFile(bytes);
+        st.model = res.model;
+        st.text = res.gedcom;
+        st.format = res.format;
       } catch (e) {
         st.model = null;
-        renderErr(`Could not parse this file: ${e.message}`);
+        renderErr(`Could not read this file: ${e.message}`);
         return;
       }
-      st.text = text;
-      st.name = (name || 'family-tree.ged').replace(/[^\w.\- ()]+/g, '_');
-      if (!/\.ged$/i.test(st.name)) st.name = st.name.replace(/\.gedcom$/i, '') + '.ged';
+      st.name = gedName(name).replace(/[^\w.\- ()]+/g, '_');
       if (server && serverFiles.some((f) => f.name === st.name)) st.name = st.name.replace(/\.ged$/i, `-${new Date().toISOString().slice(0, 10)}.ged`);
       st.info = analyse(st.model);
       st.step = 1;
@@ -70,7 +71,7 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
     };
     const readFile = async (file) => {
       if (file.size > 200 * 1024 * 1024) { renderErr('That file is larger than 200 MB.'); return; }
-      ingest(decodeGedcom(await file.arrayBuffer()), file.name);
+      ingest(await file.arrayBuffer(), file.name);
     };
     const renderErr = (msg) => {
       const el = body.querySelector('.wz-error');
@@ -95,13 +96,13 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
           </div>
           ${st.source === 'upload' ? `
             <label class="wz-drop" tabindex="0">
-              <input type="file" accept=".ged,.gedcom,text/plain" hidden />
+              <input type="file" accept="${ACCEPT}" hidden />
               ${icon('upload')}
-              <b>Drop a .ged file here</b>
-              <span>or click to browse · exported from Ancestry, FamilySearch, MyHeritage, Gramps, RootsMagic…</span>
+              <b>Drop a GEDCOM or Gramps file here</b>
+              <span>or click to browse · <code>.ged</code> from Ancestry, FamilySearch, MyHeritage, RootsMagic… · <code>.gramps</code> / <code>.gpkg</code> from Gramps</span>
             </label>` : `
-            <textarea class="wz-paste" placeholder="0 HEAD&#10;1 GEDC&#10;2 VERS 5.5.1&#10;0 @I1@ INDI&#10;1 NAME John /Smith/&#10;…" spellcheck="false"></textarea>
-            <div class="wz-row"><input class="wz-name" placeholder="File name" value="pasted-tree.ged" /><button class="btn primary" data-parse>Read GEDCOM</button></div>`}
+            <textarea class="wz-paste" placeholder="Paste GEDCOM text (0 HEAD …) or Gramps XML (&lt;?xml … &lt;database …)" spellcheck="false"></textarea>
+            <div class="wz-row"><input class="wz-name" placeholder="File name" value="pasted-tree.ged" /><button class="btn primary" data-parse>Read file</button></div>`}
           <div class="wz-error" hidden></div>`;
         const drop = body.querySelector('.wz-drop');
         if (drop) {
@@ -115,7 +116,7 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
         body.querySelector('[data-parse]')?.addEventListener('click', () => {
           const t = body.querySelector('.wz-paste').value;
           if (!t.trim()) { renderErr('Paste some GEDCOM text first.'); return; }
-          ingest(t, body.querySelector('.wz-name').value || 'pasted-tree.ged');
+          ingest(new TextEncoder().encode(t), body.querySelector('.wz-name').value || 'pasted-tree.ged');
         });
         body.querySelectorAll('[data-src]').forEach((b) => b.addEventListener('click', () => { st.source = b.dataset.src; render(); }));
       } else if (st.step === 1) {
@@ -124,7 +125,8 @@ export function openWizard({ server, serverFiles = [], initialFile, defaults = {
         const pct = (v) => `${((v / total) * 100).toFixed(1)}%`;
         const hi = model.headerInfo || {};
         body.innerHTML = `
-          <div class="wz-file">${icon('file')}<div><b>${esc(st.name)}</b><small>${esc([hi.source && `from ${hi.source}`, hi.version && `GEDCOM ${hi.version}`, hi.charset].filter(Boolean).join(' · ') || 'GEDCOM')}</small></div></div>
+          <div class="wz-file">${icon('file')}<div><b>${esc(st.name)}</b><small>${esc([hi.source && `from ${hi.source}`, hi.version && (st.format === 'gedcom' ? `GEDCOM ${hi.version}` : hi.version), hi.charset].filter(Boolean).join(' · ') || 'GEDCOM')}</small></div>
+            ${st.format !== 'gedcom' ? `<span class="chip est" title="Stored and edited as GEDCOM">Converted from ${st.format === 'gpkg' ? 'Gramps package' : 'Gramps XML'}</span>` : ''}</div>
           <div class="stats wz-stats">
             <div class="stat"><b>${model.people.length.toLocaleString()}</b><span>People</span></div>
             <div class="stat"><b>${model.families.length.toLocaleString()}</b><span>Families</span></div>
