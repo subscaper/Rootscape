@@ -1,6 +1,40 @@
-node_modules
-dist
+# Dependencies & build output
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Runtime data: family trees, saved layouts, backups (personal data — never commit)
 data/*
 !data/.gitkeep
-*.log
+
+# Genealogy files anywhere else in the repo, except the bundled fictional sample
+*.ged
+*.gedcom
+*.gramps
+*.gpkg
+!public/samples/*.ged
+
+# Server temp/backup files
+*.tmp
+*.bak
+
+# Secrets / local environment (API_TOKEN, HOST_PORT, BIND_ADDR …)
 .env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# Local Claude Code settings
+.claude/settings.local.json

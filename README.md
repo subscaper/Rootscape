@@ -30,7 +30,7 @@ Put `.ged` files in `./data` (it is mounted at `/data`) or import them through t
 | `CORS_ORIGIN` | *(empty)* | Set to allow browser calls to the API from another origin |
 | `DATA_DIR`    | `/data` | Where GEDCOM files live |
 
-> The compose file listens on all interfaces, so anyone on your network can use the app and the API, and the API can change and delete files. Set `API_TOKEN` (for example in a `.env` file next to `docker-compose.yml`) to require a token, or set `BIND_ADDR=127.0.0.1` to keep it local.
+> The compose file listens on all interfaces, so anyone on your network can use the app and the API, and the API can change and delete files. Set `API_TOKEN` (copy `.env.example` to `.env`) to require a token, or set `BIND_ADDR=127.0.0.1` to keep it local.
 
 Without compose:
 
