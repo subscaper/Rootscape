@@ -1,0 +1,16 @@
+services:
+  rootscape:
+    build: .
+    image: rootscape:latest
+    container_name: rootscape
+    restart: unless-stopped
+    ports:
+      # Listens on all interfaces so the app is reachable from your network.
+      # The API can modify files: set API_TOKEN (e.g. in .env) to require auth,
+      # or set BIND_ADDR=127.0.0.1 to keep it local-only.
+      - "${BIND_ADDR:-0.0.0.0}:${HOST_PORT:-8484}:8080"
+    environment:
+      - API_TOKEN=${API_TOKEN:-}
+      - CORS_ORIGIN=${CORS_ORIGIN:-}
+    volumes:
+      - ./data:/data

@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rootscape · 3D Family Tree</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237cc4ff' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='5' r='2.4'/%3E%3Ccircle cx='5.5' cy='14' r='2.4'/%3E%3Ccircle cx='18.5' cy='14' r='2.4'/%3E%3Cpath d='M12 7.4v2.6M12 10 6.8 12M12 10l5.2 2'/%3E%3C/svg%3E" />
+</head>
+<body>
+  <div id="stage"></div>
+  <div id="labels"></div>
+  <div id="tooltip" class="tooltip" hidden></div>
+
+  <!-- Top bar -->
+  <header class="topbar glass">
+    <div class="brand">
+      <span class="brand-mark" data-icon="logo"></span>
+      <div class="brand-text"><strong>Rootscape</strong><small>3D family explorer</small></div>
+    </div>
+
+    <div class="file-area">
+      <button class="file-chip" id="fileChip" title="Open a tree">
+        <span data-icon="file"></span><span id="fileName">No tree loaded</span><span class="dirty-dot" id="dirtyDot" hidden></span><span data-icon="chevron" class="chev"></span>
+      </button>
+      <div class="menu glass" id="fileMenu" hidden>
+        <div class="menu-section" id="serverFilesSection">
+          <div class="menu-title">On server</div>
+          <div id="serverFiles" class="menu-list"></div>
+        </div>
+        <div class="menu-section">
+          <div class="menu-title">Samples</div>
+          <button class="menu-item" data-sample="samples/ashworth.ged"><span data-icon="sparkle"></span>Ashworth family (sample)</button>
+        </div>
+        <div class="menu-sep"></div>
+        <button class="menu-item" id="openLocal"><span data-icon="upload"></span>Open GEDCOM from computer…</button>
+        <button class="menu-item" id="newTree"><span data-icon="plus"></span>Start a new tree</button>
+        <button class="menu-item" id="downloadGed"><span data-icon="download"></span>Download as .ged</button>
+      </div>
+      <input type="file" id="fileInput" accept=".ged,.gedcom,text/plain" hidden />
+      <button class="icon-btn" id="saveBtn" title="Save to server (Ctrl+S)" disabled><span data-icon="save"></span></button>
+    </div>
+
+    <div class="mode-area">
+      <div class="seg" id="modeSeg" role="tablist" aria-label="Layout">
+        <button data-mode="generations" class="active">Generations</button>
+        <button data-mode="years">Years</button>
+        <button data-mode="timeline">Timeline</button>
+        <span class="seg-glider"></span>
+      </div>
+      <div class="seg seg-sm" id="shapeSeg" aria-label="Shape">
+        <button data-shape="flat" class="active" title="Flat wall">Flat</button>
+        <button data-shape="arc" title="Curved arc">Arc</button>
+        <button data-shape="cylinder" title="Full cylinder">Cylinder</button>
+        <span class="seg-glider"></span>
+      </div>
+    </div>
+
+    <div class="right-area">
+      <div class="search">
+        <span data-icon="search"></span>
+        <input id="searchInput" placeholder="Search people…  /" autocomplete="off" spellcheck="false" />
+        <div class="search-results glass" id="searchResults" hidden></div>
+      </div>
+      <div class="edit-tools" id="editTools" hidden>
+        <button class="icon-btn" id="undoBtn" title="Undo (Ctrl+Z)" disabled><span data-icon="undo"></span></button>
+        <button class="icon-btn" id="redoBtn" title="Redo (Ctrl+Shift+Z)" disabled><span data-icon="redo"></span></button>
+        <button class="icon-btn" id="addPersonBtn" title="Add a person"><span data-icon="userPlus"></span></button>
+      </div>
+      <button class="edit-toggle" id="editToggle" title="Edit mode (Ctrl+E)"><span data-icon="edit"></span><span>Edit</span></button>
+      <button class="icon-btn" id="helpBtn" title="Help (H)"><span data-icon="help"></span></button>
+    </div>
+  </header>
+
+  <!-- Left panel -->
+  <aside class="panel left glass" id="leftPanel">
+    <button class="panel-collapse" id="leftCollapse" title="Toggle panel"><span data-icon="panel"></span></button>
+    <div class="panel-body">
+      <section>
+        <h3>Overview</h3>
+        <div class="stats" id="stats"></div>
+      </section>
+      <section>
+        <h3>Legend</h3>
+        <div class="legend" id="legend"></div>
+      </section>
+      <section>
+        <h3>Display</h3>
+        <label class="toggle"><input type="checkbox" id="tLabels" checked /><span class="sw"></span>Name labels</label>
+        <label class="toggle"><input type="checkbox" id="tLinks" checked /><span class="sw"></span>Relationship links</label>
+        <label class="toggle"><input type="checkbox" id="tBars" checked /><span class="sw"></span>Lifespan bars</label>
+        <label class="toggle"><input type="checkbox" id="tGrid" checked /><span class="sw"></span>Grid &amp; axis</label>
+        <label class="toggle"><input type="checkbox" id="tBloom" checked /><span class="sw"></span>Glow</label>
+        <label class="toggle"><input type="checkbox" id="tRotate" /><span class="sw"></span>Auto-rotate</label>
+        <div class="field-row" id="laneRow">
+          <span>Timeline rows</span>
+          <div class="seg seg-xs" id="laneSeg">
+            <button data-lane="family" class="active">Family</button>
+            <button data-lane="birth">Birth</button>
+            <span class="seg-glider"></span>
+          </div>
+        </div>
+      </section>
+      <section>
+        <h3>Alive in year</h3>
+        <label class="toggle"><input type="checkbox" id="tAlive" /><span class="sw"></span>Highlight who was alive</label>
+        <div class="year-ctl" id="yearCtl">
+          <button class="icon-btn sm" id="playYear" title="Play through time"><span data-icon="play"></span></button>
+          <input type="range" id="yearSlider" min="1700" max="2026" step="1" value="1900" />
+          <output id="yearOut">1900</output>
+        </div>
+        <div class="alive-count" id="aliveCount"></div>
+      </section>
+      <section id="layoutSection">
+        <h3>Custom layout</h3>
+        <p class="muted small">In edit mode, drag people to reposition them. Shift-drag moves a whole branch.</p>
+        <button class="btn ghost full" id="resetLayout"><span data-icon="reset"></span>Reset positions for this view</button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- Right details panel -->
+  <aside class="panel right glass" id="detailPanel" hidden>
+    <button class="icon-btn close" id="detailClose" title="Close (Esc)"><span data-icon="x"></span></button>
+    <div id="detailBody"></div>
+  </aside>
+
+  <!-- Navigation pad -->
+  <div class="navpad glass" id="navpad">
+    <div class="nav-grid">
+      <button class="icon-btn" data-nav="rotL" title="Rotate left (Q)"><span data-icon="rotL"></span></button>
+      <button class="icon-btn" data-nav="tiltU" title="Tilt up (R)"><span data-icon="tiltU"></span></button>
+      <button class="icon-btn" data-nav="rotR" title="Rotate right (E)"><span data-icon="rotR"></span></button>
+      <button class="icon-btn" data-nav="zoomOut" title="Zoom out (-)"><span data-icon="minus"></span></button>
+      <button class="icon-btn" data-nav="tiltD" title="Tilt down (F)"><span data-icon="tiltD"></span></button>
+      <button class="icon-btn" data-nav="zoomIn" title="Zoom in (+)"><span data-icon="plus"></span></button>
+    </div>
+    <div class="nav-views">
+      <button data-view="front">Front</button>
+      <button data-view="iso">3D</button>
+      <button data-view="top">Top</button>
+      <button data-view="fit" title="Fit all (0)"><span data-icon="fit"></span></button>
+    </div>
+  </div>
+
+  <div class="edit-banner glass" id="editBanner" hidden>
+    <span class="pulse-dot"></span>
+    <span><b>Edit mode</b> · drag to move · drop onto someone to connect · Shift-drag moves a branch</span>
+  </div>
+
+  <!-- Link menu after dropping onto someone -->
+  <div class="menu glass link-menu" id="linkMenu" hidden></div>
+
+  <!-- Person editor -->
+  <div class="modal-backdrop" id="editModal" hidden>
+    <form class="modal glass" id="editForm" autocomplete="off">
+      <div class="modal-head">
+        <h2 id="editTitle">Edit person</h2>
+        <button type="button" class="icon-btn" data-close><span data-icon="x"></span></button>
+      </div>
+      <div class="form-grid">
+        <label>Given names<input name="given" /></label>
+        <label>Surname<input name="surname" /></label>
+        <div class="span2 sex-pick">
+          <span>Gender</span>
+          <label class="sex-opt m"><input type="radio" name="sex" value="M" /><span>Male</span></label>
+          <label class="sex-opt f"><input type="radio" name="sex" value="F" /><span>Female</span></label>
+          <label class="sex-opt u"><input type="radio" name="sex" value="U" /><span>Unknown</span></label>
+        </div>
+        <label>Birth date<input name="birthDate" placeholder="e.g. 12 MAR 1901, ABT 1850" /></label>
+        <label>Birth place<input name="birthPlace" /></label>
+        <label>Death date<input name="deathDate" placeholder="leave empty if living" /></label>
+        <label>Death place<input name="deathPlace" /></label>
+        <label class="span2">Occupation<input name="occupation" /></label>
+        <label class="toggle span2"><input type="checkbox" name="deceased" /><span class="sw"></span>Deceased (even if date unknown)</label>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" data-close>Cancel</button>
+        <button type="submit" class="btn primary">Save changes</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Help -->
+  <div class="modal-backdrop" id="helpModal" hidden>
+    <div class="modal glass help">
+      <div class="modal-head">
+        <h2>Getting around</h2>
+        <button type="button" class="icon-btn" data-close><span data-icon="x"></span></button>
+      </div>
+      <div class="help-grid">
+        <div><h4>Mouse</h4>
+          <p><kbd>Left drag</kbd> rotate &amp; tilt</p>
+          <p><kbd>Right drag</kbd> pan</p>
+          <p><kbd>Wheel</kbd> zoom to cursor</p>
+          <p><kbd>Click</kbd> select · <kbd>Double-click</kbd> fly to</p>
+        </div>
+        <div><h4>Keyboard</h4>
+          <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> pan</p>
+          <p><kbd>Q</kbd><kbd>E</kbd> rotate · <kbd>R</kbd><kbd>F</kbd> tilt</p>
+          <p><kbd>+</kbd><kbd>−</kbd> zoom · <kbd>0</kbd> fit all</p>
+          <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> layout · <kbd>/</kbd> search</p>
+        </div>
+        <div><h4>Editing</h4>
+          <p><kbd>Ctrl</kbd>+<kbd>E</kbd> toggle edit mode</p>
+          <p>Drag a person to move them; drop on another person to link as parent, child, partner or sibling.</p>
+          <p><kbd>Ctrl</kbd>+<kbd>Z</kbd> undo · <kbd>Ctrl</kbd>+<kbd>S</kbd> save</p>
+        </div>
+        <div><h4>Layouts</h4>
+          <p><b>Generations</b> – each row is one generation.</p>
+          <p><b>Years</b> – vertical position is the birth year; bars show lifespans.</p>
+          <p><b>Timeline</b> – one lifespan bar per person along a time axis.</p>
+          <p>Faint bars are estimated dates.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <div class="drop-card"><span data-icon="upload"></span><h2>Drop your GEDCOM file</h2><p>.ged files from any genealogy program</p></div>
+  </div>
+
+  <div class="loading" id="loading"><div class="spinner"></div><span id="loadingText">Loading…</span></div>
+  <div class="toasts" id="toasts"></div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
