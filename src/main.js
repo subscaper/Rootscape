@@ -40,13 +40,16 @@ const S = {
   coords: null,
   server: false,
   showGrid: prefs.grid ?? true,
+  detangle: false,
   shift: false,
   idIndex: new Map(),
 };
 const history = new E.History();
 
 function emptyOffsets() { return { generations: new Map(), years: new Map(), timeline: new Map() }; }
-function cloneOffsets(o = S.offsets) { return Object.fromEntries(MODES.map((m) => [m, new Map([...o[m]].map(([k, v]) => [k, [...v]]))])); }
+function cloneOffsets(o = S.offsets) {
+  return { ...Object.fromEntries(MODES.map((m) => [m, new Map([...o[m]].map(([k, v]) => [k, [...v]]))])), detangle: S.detangle };
+}
 function loadPrefs() { try { return JSON.parse(localStorage.getItem('rootscape:prefs') || '{}'); } catch { return {}; } }
 function savePrefs() {
   try {
@@ -90,6 +93,7 @@ function loadModel(model, file, { mode, shape } = {}) {
   if (shape) S.shape = shape;
   history.clear();
   S.offsets = emptyOffsets();
+  S.detangle = false;
   $('#emptyState')?.remove();
   loadLayoutOffsets().then(() => relayout({ fit: true, animate: false }));
   relayout({ fit: true, animate: false });
@@ -217,7 +221,7 @@ function relayout({ animate = true, fit = false } = {}) {
   buildIdIndex();
   const prevIds = viewer.cur ? viewer._ids : null;
   const prevNode = viewer.cur ? viewer.cur.node : null;
-  S.L = buildLayout(model);
+  S.L = buildLayout(model, { detangle: S.detangle });
   const { t, c, wrap } = computeTargets();
   S.coords = c; S.wrap = wrap;
   const n = model.people.length;
@@ -246,6 +250,7 @@ function relayout({ animate = true, fit = false } = {}) {
   updateGrid();
   updateStats();
   updateAliveRange();
+  updateDetangleUi();
   if (fit) fitAll(!animate ? false : true, t);
   if (S.selected >= n) S.selected = -1;
   viewer.setSelected(S.selected);
@@ -506,7 +511,11 @@ function restore(entry) {
   const snap = entry.snap;
   S.model.people = snap.people;
   S.model.families = snap.families;
-  if (entry.extra) S.offsets = entry.extra;
+  if (entry.extra) {
+    const { detangle, ...offs } = entry.extra;
+    S.offsets = offs;
+    if (detangle !== undefined) S.detangle = detangle;
+  }
   markDirty();
   if (S.selected >= S.model.people.length) S.selected = -1;
   relayout();
@@ -740,9 +749,56 @@ function showLinkMenu(a, b, scr, onMove) {
   };
 }
 
+// ---------------- detangle ----------------
+function updateDetangleUi() {
+  const L = S.L;
+  const btn = $('#detangleBtn');
+  btn.classList.toggle('on', S.detangle);
+  $('#detangleLabel').textContent = S.detangle ? 'Restore original order' : 'Detangle lines';
+  if (!L || !S.model?.people.length) { $('#crossings').innerHTML = ''; return; }
+  const c = L.crossings;
+  if (S.detangle && L.crossingsBefore != null && L.crossingsBefore > 0) {
+    const pct = Math.round((1 - c / L.crossingsBefore) * 100);
+    $('#crossings').innerHTML = `Detangled · <b>${c.toLocaleString()}</b> crossings <span class="delta" title="Was ${L.crossingsBefore.toLocaleString()}">−${pct}%</span>`;
+  } else {
+    $('#crossings').innerHTML = c ? `<b>${c.toLocaleString()}</b> line crossings` : 'No crossing lines';
+  }
+}
+
+async function toggleDetangle() {
+  if (!S.model?.people.length) return;
+  const turningOn = !S.detangle;
+  const moved = S.offsets.generations.size + S.offsets.years.size;
+  if (moved) {
+    const ok = await confirmDialog(
+      turningOn ? 'Detangle the tree?' : 'Restore the original order?',
+      `This rearranges everyone, so the ${moved} custom position${moved > 1 ? 's' : ''} you dragged in the Generations and Years views will be reset. You can undo this.`,
+      turningOn ? 'Detangle' : 'Restore');
+    if (!ok) return;
+  }
+  checkpoint(turningOn ? 'Detangle lines' : 'Restore original order');
+  if (moved) { S.offsets.generations.clear(); S.offsets.years.clear(); }
+  const btn = $('#detangleBtn');
+  btn.classList.add('busy');
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  const before = S.L.crossings;
+  S.detangle = turningOn;
+  relayout();
+  btn.classList.remove('busy');
+  saveLayoutOffsets();
+  const after = S.L.crossings;
+  if (turningOn) {
+    const where = S.mode === 'timeline' ? ' · switch to Generations or Years to see it' : '';
+    toast(after < before ? `Detangled: ${before.toLocaleString()} → ${after.toLocaleString()} crossings (−${Math.round((1 - after / Math.max(1, before)) * 100)}%)${where}` : 'Already as tidy as it gets', after < before ? 'ok' : '');
+  } else {
+    toast('Restored the original family order');
+  }
+}
+$('#detangleBtn').addEventListener('click', toggleDetangle);
+
 // ---------------- persistence ----------------
 function offsetsToJson() {
-  return Object.fromEntries(MODES.map((m) => [m, Object.fromEntries(S.offsets[m])]));
+  return { ...Object.fromEntries(MODES.map((m) => [m, Object.fromEntries(S.offsets[m])])), detangle: S.detangle };
 }
 function offsetsFromJson(j) {
   const o = emptyOffsets();
@@ -770,7 +826,7 @@ async function loadLayoutOffsets() {
   } else {
     try { json = JSON.parse(localStorage.getItem(`rootscape:layout:${S.file.name}`) || 'null'); } catch { json = null; }
   }
-  if (json) S.offsets = offsetsFromJson(json);
+  if (json) { S.offsets = offsetsFromJson(json); S.detangle = !!json.detangle; }
 }
 
 async function save() {
@@ -1117,6 +1173,7 @@ window.addEventListener('keydown', (e) => {
   if (k === '0') { fitAll(true); return; }
   if (k === 'h' || k === '?') { $('#helpModal').hidden = false; return; }
   if (k === 'l') { $('#tLabels').click(); return; }
+  if (k === 't') { toggleDetangle(); return; }
   if ((k === 'delete' || k === 'backspace') && S.editMode && S.selected >= 0) { doDelete(S.selected); return; }
   if ('wasdqerf+-='.includes(k) || k.startsWith('arrow')) { held.add(k); e.preventDefault(); }
 });

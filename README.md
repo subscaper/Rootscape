@@ -9,6 +9,7 @@ Explore a GEDCOM or Gramps family tree in 3D. You can pan, zoom, tilt and rotate
 - **Shapes:** each layout can be shown flat, curved into an arc or wrapped around a cylinder.
 - **Alive in year:** fades out everyone not alive in a chosen year. Press play to step through time.
 - **Search and lineage:** find anyone, fly to them and highlight their ancestors, descendants or full lineage.
+- **Detangle lines:** reorders people within each generation so fewer parent-to-child lines cross. It typically removes 60–80% of crossings.
 - **Editing:** drag people to move them. Drop one person onto another to link them as parent, child, partner or sibling. You can also add, edit and delete people, with undo and redo. Saves go back to the GEDCOM file.
 - **Import wizard:** upload, paste, or drag onto the window a **GEDCOM** (`.ged`) or **Gramps** (`.gramps`, `.gpkg`, Gramps XML) file. The wizard checks it (counts, gender split, missing dates, broken references) and then opens it.
 - **Estimated dates:** missing dates are estimated from relatives and drawn as faint bars.
@@ -50,6 +51,23 @@ npm run sample     # regenerate public/samples/ashworth.ged (fictional family)
 
 The server has no runtime dependencies; it needs Node 20 or newer. It uses the same parsing, import and editing code as the browser (`src/gedcom.js`, `src/gramps.js`, `src/importers.js`, `src/edit.js`, `src/layout.js`).
 
+## Detangling
+
+By default, people in each generation are ordered by walking the family tree, eldest child first. That keeps families together, but on bigger trees, and wherever people marry across branches, many lines cross.
+
+**Detangle lines** (in the left panel, or press `T`) reorders the tree to reduce those crossings:
+- **Reorder each generation:** repeated sweeps up and down the tree move each couple towards the parents and children they connect to.
+- **Swap neighbours:** couples next to each other trade places wherever that removes crossings.
+- **Flip couples:** each partner moves to the side nearest their own parents.
+
+It keeps the best order it finds. The panel shows the remaining crossings and the improvement. On the bundled sample, crossings drop from 161 to 30; on the 2,157-person Gramps example, from 4,218 to 1,557. It runs in milliseconds.
+
+Notes:
+- Detangling changes the Generations and Years views, which share the same left-to-right order. The Timeline view keeps its own row order.
+- The setting is saved with the tree's layout and stays on after edits. Turn it off again with **Restore original order**.
+- It can be undone with `Ctrl+Z`.
+- Positions you dragged by hand in those two views are reset when you detangle, because they were relative to the old order. You're asked first.
+
 ## Importing from Gramps
 
 Rootscape reads every file Gramps can export:
@@ -87,6 +105,7 @@ curl -X POST "http://localhost:8484/api/import?filename=family.gramps" --data-bi
 | Fit everything | | `0` |
 | Select / fly to | click / double-click | `/` to search |
 | Switch layout | | `1` `2` `3` |
+| Detangle lines | | `T` |
 | Edit mode | | `Ctrl+E` |
 | Undo / redo / save | | `Ctrl+Z` / `Ctrl+Shift+Z` / `Ctrl+S` |
 

@@ -113,7 +113,7 @@ function pava(desired, weights, gaps) {
 }
 
 /** Order people into units (couples) per generation and compute x positions. */
-export function computeTreeLayout(model, gen) {
+export function computeTreeLayout(model, gen, opts = {}) {
   const { people, families } = model;
   const { SP } = CFG;
   const n = people.length;
@@ -196,9 +196,9 @@ export function computeTreeLayout(model, gen) {
     list.forEach((u, i) => { u.x = pos[i]; setMembers(u); });
   };
 
-  const ROUNDS = 14;
+  const placement = (ROUNDS, reorderRounds) => {
   for (let round = 0; round < ROUNDS; round++) {
-    const reorder = round < ROUNDS - 4;
+    const reorder = round < reorderRounds;
     // down sweep: children under their parents
     for (let g = 1; g <= maxG; g++) {
       const list = genUnits[g];
@@ -246,19 +246,172 @@ export function computeTreeLayout(model, gen) {
       place(list, desired, weights, false);
     }
   }
+  };
+  placement(14, 10);
+  let crossingsBefore = null;
+  if (opts.detangle && n > 2) {
+    crossingsBefore = countCrossings(model, gen, x);
+    detangleOrder(model, gen, genUnits, maxG);
+    placement(12, 0); // keep the detangled order; only re-space
+  }
+  const crossings = countCrossings(model, gen, x);
   // centre horizontally
   let minX = Infinity, maxX = -Infinity;
   for (let i = 0; i < n; i++) { minX = Math.min(minX, x[i]); maxX = Math.max(maxX, x[i]); }
   const mid = n ? (minX + maxX) / 2 : 0;
   for (let i = 0; i < n; i++) x[i] -= mid;
-  return { x, maxG, dfsOrder, minX: minX - mid, maxX: maxX - mid };
+  return { x, maxG, dfsOrder, minX: minX - mid, maxX: maxX - mid, crossings, crossingsBefore };
+}
+
+/** Number of strict inversions in an array (merge sort, O(n log n)). */
+function inversions(a) {
+  let count = 0;
+  const buf = new Float64Array(a.length);
+  const sort = (lo, hi) => {
+    if (hi - lo < 2) return;
+    const mid = (lo + hi) >> 1;
+    sort(lo, mid); sort(mid, hi);
+    let i = lo, j = mid, k = lo;
+    while (i < mid && j < hi) {
+      if (a[j] < a[i]) { count += mid - i; buf[k++] = a[j++]; } else buf[k++] = a[i++];
+    }
+    while (i < mid) buf[k++] = a[i++];
+    while (j < hi) buf[k++] = a[j++];
+    for (k = lo; k < hi; k++) a[k] = buf[k];
+  };
+  sort(0, a.length);
+  return count;
+}
+
+/**
+ * Count parent→child line crossings. Lines are grouped by the parents' generation;
+ * two lines cross when their order at the parents differs from their order at the children.
+ */
+export function countCrossings({ people, families }, gen, pos) {
+  const groups = new Map();
+  for (const f of families) {
+    const pars = [f.husb, f.wife].filter((p) => p >= 0);
+    if (!pars.length) continue;
+    const pg = gen[pars[0]];
+    let u = 0;
+    for (const p of pars) u += pos[p];
+    u /= pars.length;
+    let list = groups.get(pg);
+    if (!list) groups.set(pg, (list = []));
+    for (const c of f.children) if (gen[c] > pg) list.push([u, pos[c]]);
+  }
+  let total = 0;
+  for (const list of groups.values()) {
+    list.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    total += inversions(Float64Array.from(list, (e) => e[1]));
+  }
+  return total;
+}
+
+/**
+ * Crossing minimisation on the order of couple-units within each generation
+ * (Sugiyama-style barycentre sweeps + adjacent transposition + partner flips).
+ * Mutates genUnits in place, keeping the best order found.
+ */
+function detangleOrder(model, gen, genUnits, maxG) {
+  const { people, families } = model;
+  const n = people.length;
+  const npos = new Float64Array(n);
+  const famPars = families.map((f) => [f.husb, f.wife].filter((p) => p >= 0));
+  const computeGen = (g) => {
+    const list = genUnits[g];
+    let total = 0;
+    for (const u of list) total += u.members.length;
+    let k = 0;
+    for (const u of list) for (const m of u.members) npos[m] = (k++ + 0.5) / total;
+  };
+  const computeAll = () => { for (let g = 0; g <= maxG; g++) computeGen(g); };
+  const unionPos = (fi) => { const ps = famPars[fi]; let s = 0; for (const p of ps) s += npos[p]; return s / ps.length; };
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  const upOf = (m, g) => {
+    const out = [];
+    for (const fi of people[m].famc) if (famPars[fi].length && gen[famPars[fi][0]] < g) out.push(unionPos(fi));
+    return out;
+  };
+  const upVals = (u) => { const out = []; for (const m of u.members) out.push(...upOf(m, u.g)); return out; };
+  const downVals = (u) => {
+    const out = [];
+    const seen = new Set();
+    for (const m of u.members) for (const fi of people[m].fams) {
+      if (seen.has(fi)) continue;
+      seen.add(fi);
+      for (const c of families[fi].children) if (gen[c] > u.g) out.push(npos[c]);
+    }
+    return out;
+  };
+  const crossings = () => { computeAll(); return countCrossings(model, gen, npos); };
+  const snap = () => genUnits.map((l) => l.map((u) => [u, u.members.slice()]));
+  const restore = (sn) => sn.forEach((l, g) => {
+    genUnits[g].length = 0;
+    for (const [u, mem] of l) { u.members = mem.slice(); genUnits[g].push(u); }
+  });
+
+  const sortGen = (g, valsFn) => {
+    const list = genUnits[g];
+    const keyed = list.map((u, i) => {
+      const v = valsFn(u);
+      return { u, i, k: v.length ? mean(v) : mean(u.members.map((m) => npos[m])) };
+    });
+    keyed.sort((a, b) => a.k - b.k || a.i - b.i);
+    list.splice(0, list.length, ...keyed.map((o) => o.u));
+    computeGen(g);
+  };
+  // put each partner on the side nearest their own parents
+  const flipUnit = (u) => {
+    if (u.members.length < 2) return;
+    const keys = u.members.map((m) => { const v = upOf(m, u.g); return v.length ? mean(v) : null; }).filter((k) => k !== null);
+    if (keys.length < 2) return;
+    let inv = 0, ord = 0;
+    for (let i = 0; i < keys.length; i++) for (let j = i + 1; j < keys.length; j++) { if (keys[i] > keys[j]) inv++; else if (keys[i] < keys[j]) ord++; }
+    if (inv > ord) u.members.reverse();
+  };
+  const pairsGreater = (a, b) => { let c = 0; for (const x of a) for (const y of b) if (x > y) c++; return c; };
+
+  let best = crossings();
+  let bestSnap = snap();
+  const R = n > 5000 ? 6 : n > 1500 ? 12 : 24;
+  let stale = 0;
+  for (let r = 0; r < R && stale < 4 && best > 0; r++) {
+    for (let g = 1; g <= maxG; g++) {
+      sortGen(g, upVals);
+      for (const u of genUnits[g]) flipUnit(u);
+      computeGen(g);
+    }
+    for (let g = maxG - 1; g >= 0; g--) sortGen(g, downVals);
+    const c = crossings();
+    if (c < best) { best = c; bestSnap = snap(); stale = 0; } else stale++;
+  }
+  restore(bestSnap);
+
+  // adjacent transposition: swap neighbours while it reduces local crossings
+  computeAll();
+  for (let pass = 0; pass < 6; pass++) {
+    let improved = false;
+    for (let g = 0; g <= maxG; g++) {
+      const list = genUnits[g];
+      for (let i = 0; i < list.length - 1; i++) {
+        const A = list[i], B = list[i + 1];
+        const ua = upVals(A), ub = upVals(B), da = downVals(A), db = downVals(B);
+        const keep = pairsGreater(ua, ub) + pairsGreater(da, db);
+        const swap = pairsGreater(ub, ua) + pairsGreater(db, da);
+        if (swap < keep) { list[i] = B; list[i + 1] = A; computeGen(g); improved = true; }
+      }
+    }
+    if (!improved) break;
+  }
+  if (crossings() > best) restore(bestSnap);
 }
 
 /** Full layout: generations, date estimates, tree x, timeline lanes. */
-export function buildLayout(model) {
+export function buildLayout(model, opts = {}) {
   const gen = computeGenerations(model);
   estimateDates(model, gen);
-  const tree = computeTreeLayout(model, gen);
+  const tree = computeTreeLayout(model, gen, opts);
   const { people } = model;
   let y0 = Infinity, y1 = -Infinity;
   for (const p of people) { y0 = Math.min(y0, p.by); y1 = Math.max(y1, p.dy); }

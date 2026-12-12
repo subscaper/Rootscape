@@ -110,9 +110,11 @@
         <div class="alive-count" id="aliveCount"></div>
       </section>
       <section id="layoutSection">
-        <h3>Custom layout</h3>
+        <h3>Layout</h3>
+        <button class="btn full detangle-btn" id="detangleBtn" title="Reorder people to minimise crossing lines (T)"><span data-icon="detangle"></span><span id="detangleLabel">Detangle lines</span></button>
+        <div class="crossings" id="crossings"></div>
         <p class="muted small">In edit mode, drag people to reposition them. Shift-drag moves a whole branch.</p>
-        <button class="btn ghost full" id="resetLayout"><span data-icon="reset"></span>Reset positions for this view</button>
+        <button class="btn ghost full" id="resetLayout"><span data-icon="reset"></span>Reset dragged positions</button>
       </section>
     </div>
   </aside>
@@ -198,6 +200,7 @@
           <p><kbd>Q</kbd><kbd>E</kbd> rotate · <kbd>R</kbd><kbd>F</kbd> tilt</p>
           <p><kbd>+</kbd><kbd>−</kbd> zoom · <kbd>0</kbd> fit all</p>
           <p><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> layout · <kbd>/</kbd> search</p>
+          <p><kbd>T</kbd> detangle lines</p>
         </div>
         <div><h4>Editing</h4>
           <p><kbd>Ctrl</kbd>+<kbd>E</kbd> toggle edit mode</p>
