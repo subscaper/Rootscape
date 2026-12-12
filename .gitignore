@@ -8,11 +8,35 @@ coverage/
 data/*
 !data/.gitkeep
 
-# Genealogy files anywhere else in the repo, except the bundled fictional sample
+# Genealogy files anywhere else in the repo, except the bundled fictional sample.
+# These hold personal data about real (often living) people — never commit them.
+# GEDCOM 5.5 / 7
 *.ged
 *.gedcom
+*.gdz
+*.gedz
+*.uged
+*.uged16
+# Gramps: XML export, package, backups, other Gramps export formats, database folder
 *.gramps
+*.gramps.gz
+*.gramps.xml
 *.gpkg
+*.gw
+*.vcf
+grampsdb/
+# Other genealogy programs' databases/backups
+*.ftm
+*.ftmb
+*.ftw
+*.rmgc
+*.rmtree
+*.rmbackup
+*.paf
+*.fdb
+*.mmap
+*.mhb
+*.tng
 !public/samples/*.ged
 
 # Server temp/backup files
